@@ -1,0 +1,103 @@
+rules_version = '2';
+
+/**
+ * Ownership model:
+ *
+ *   user (auth uid)
+ *     -> businesses      (business.ownerId == uid)
+ *     -> audits          (audit.ownerId == uid)
+ *     -> recommendations (recommendation.ownerId == uid)
+ *     -> actionPlans     (actionPlan.ownerId == uid)
+ *     -> tasks           (task.ownerId == uid)
+ *     -> chatSessions    (chatSession.ownerId == uid)
+ *     -> chatMessages    (chatMessage.ownerId == uid)
+ *
+ * Every document in every collection below carries an `ownerId` field set
+ * to the creating user's Firebase Auth UID (see BaseEntity in
+ * src/types/common.ts). Rules check that field on both read and write, so
+ * a user can never read or write another user's data, and can never write
+ * a document claiming a different owner than themselves.
+ *
+ * `users/{uid}` is the one exception: the document ID itself IS the
+ * owning user's UID, so it's checked directly against request.auth.uid.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(resourceOwnerId) {
+      return isSignedIn() && request.auth.uid == resourceOwnerId;
+    }
+
+    // Users can only read/write their own profile document, and can never
+    // change its ID or forge a different uid into it.
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.id == userId
+        && request.resource.data.ownerId == userId;
+      allow update: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.data.ownerId == userId;
+      allow delete: if false; // account deletion handled server-side later
+    }
+
+    match /businesses/{businessId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /audits/{auditId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /recommendations/{recommendationId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /actionPlans/{planId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /tasks/{taskId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /chatSessions/{sessionId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    match /chatMessages/{messageId} {
+      allow read: if isOwner(resource.data.ownerId);
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
+    // Default deny for anything not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
